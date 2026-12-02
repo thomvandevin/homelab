@@ -32,6 +32,11 @@ workspace:
     slowpoke-bingo: git@gitlab.com:thomvandevin-projects/slowpoke-bingo.git
     thomvandev.in: git@gitlab.com:thomvandevin-projects/thomvandev.in.git
     workspace: git@gitlab.com:thomvandevin-projects/workspace.git
+    kobo: git@gitlab.com:thomvandevin-projects/kobo.git
+    homelab-mcp: git@gitlab.com:thomvandevin-projects/homelab-mcp.git
+    mangarr: git@github.com:thomvandevin/mangarr.git
+    shop-driver: git@github.com:thomvandevin/shop-driver.git
+    shop-driver-poc: git@github.com:thomvandevin/shop-driver-poc.git
   # Unattended Claude runs (cron in Europe/Amsterdam time); prompt is a file in
   # the repo, allow pre-approves commands on top of auto mode. Apply live.
   schedules:
