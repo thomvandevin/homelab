@@ -395,7 +395,7 @@ spec:
           restartPolicy: Never
           initContainers:
             - name: bucket
-              image: amazon/aws-cli:2.42.2@sha256:6c24ad4e8cdf12defd41c7e6d2ed836e73da9cbfecc1e9d7fd148bb9f4ea5eb2
+              image: amazon/aws-cli:2.43.3@sha256:60216609894490414bd7b7e59738bd5fccbc885d131dd2d862c704766307c25d
               command: ["sh", "-c"]
               args:
                 - |
