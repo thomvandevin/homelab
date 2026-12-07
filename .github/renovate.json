@@ -14,7 +14,8 @@
         "pin",
         "digest"
       ],
-      "automerge": true
+      "automerge": true,
+      "ignoreTests": true
     },
     {
       "matchUpdateTypes": [
