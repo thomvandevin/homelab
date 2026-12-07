@@ -108,11 +108,10 @@ workspace:
         - Bash(kubectl get:*)
         - Bash(kubectl describe:*)
         - Bash(kubectl logs:*)
-        - Bash(npm ci)
+        - Bash(npm ci:*)
         - Bash(npx --yes yarn@1:*)
         - Bash(npm test:*)
         - Bash(npm run:*)
-        - Bash(./gradlew:*)
         - Bash(go test:*)
         - Bash(go build:*)
   # Included by ~/.ssh/config in the workspace; changes apply live

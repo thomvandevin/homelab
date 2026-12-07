@@ -56,4 +56,5 @@ gitlab g/a!5 waiting'
 }
 
 if [ "$1" = "--selftest" ]; then selftest; exit; fi
-{ github && gitlab; } | classify
+items=$(github && gitlab) || exit 1
+classify <<< "$items"

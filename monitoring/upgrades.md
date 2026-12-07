@@ -27,10 +27,10 @@ without asking:
 2. `nopipeline`: run the repo's own build and tests locally (its README or
    CLAUDE.md says how). Merge when they pass.
 3. `waiting`: find out why it is still open (conflict, needs a rebase, a check
-   that never ran) and unblock it. A GitLab MR Renovate can rebase itself is
-   left alone until the next Monday run.
+   that never ran) and unblock it. A GitLab MR that only needs a rebase is
+   Renovate's to rebase: start a Renovate run (below) and leave the branch alone.
 4. After merging a homelab PR: wait for ArgoCD to sync and check that the app
-   is healthy (`kubectl -n argocd get application <app>`, the pods in its
+   is healthy (`kubectl get application <app> -n argocd`, `kubectl get pods -n <ns>` for its
    namespace). If it is not, revert the merge commit with a new PR, merge that,
    and report it. This repo's CLAUDE.md rules apply.
 
