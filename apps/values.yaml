@@ -91,6 +91,29 @@ workspace:
         - mcp__claude_ai_home-assistant_MCP__system_health__get_system_info
         - mcp__claude_ai_home-assistant_MCP__system_log__get_entries
         - mcp__claude_ai_home-assistant_MCP__search__search
+    upgrades:
+      repo: homelab
+      # Daily: homelab's Renovate opens PRs on any day; the check keeps Claude
+      # from starting while the list is unchanged
+      cron: "41 9 * * *"
+      prompt: monitoring/upgrades.md
+      check: monitoring/upgrades-check.sh
+      sweep: 168
+      allow:
+        - Bash(gh api:*)
+        - Bash(glab api:*)
+        - Bash(glab mr:*)
+        - Bash(git push:*)
+        - Bash(git worktree:*)
+        - Bash(kubectl get:*)
+        - Bash(kubectl describe:*)
+        - Bash(kubectl logs:*)
+        - Bash(npm ci)
+        - Bash(npm test:*)
+        - Bash(npm run:*)
+        - Bash(./gradlew:*)
+        - Bash(go test:*)
+        - Bash(go build:*)
   # Included by ~/.ssh/config in the workspace; changes apply live
   sshConfig: |
     Host homelab-media
