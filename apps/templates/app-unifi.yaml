@@ -84,7 +84,7 @@ spec:
       {{- include "placement.homelab0" . | nindent 6 }}
       containers:
         - name: mongo
-          image: mongo:8.3@sha256:747773029b84309981a3624a1af64ffc8c4d792283cc0834f26fe01fc6d28b34
+          image: mongo:8.3@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
           args: ["--wiredTigerCacheSizeGB", "0.5"]
           ports:
             - containerPort: 27017
