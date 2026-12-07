@@ -40,7 +40,8 @@ or `glab mr merge <n> --squash --yes`.
 Everything else becomes a proposal (the format is in the run's instructions
 below), never a merge:
 
-- `major`: read the release notes, make the branch build and pass, and say in
+- `major`: at most two per run, oldest first, so a backlog of majors does not
+  use up a whole run. Read the release notes, make the branch build and pass, and say in
   the proposal what changes for the owner and how to undo it.
 - Anything touching PostgreSQL, Longhorn, UniFi or MongoDB, whatever its size.
 - Anything under `nixos/`: merging it rebuilds all three nodes.
