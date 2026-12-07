@@ -47,6 +47,30 @@ below), never a merge:
 - A fix that needs more than the bump and its direct fallout, such as a rewrite
   or a design choice. Say what you found and stop there.
 
+What the first pass through the backlog (2026-12-07) showed:
+
+- Renovate merges a GitLab MR with no pipeline by itself, so `nopipeline` only
+  shows up for a few hours. Still test it locally if you see one.
+- After a non-major MR merges, the same repo's lockfile MR conflicts. Renovate
+  rebases it on its next run; start one with
+  `glab api -X POST projects/thomvandevin-projects%2Frenovate/pipeline_schedules/<id>/play`
+  and don't resolve lockfiles by hand.
+- homelab's Renovate merges about one PR per hourly run, so several `waiting`
+  homelab lines right after a batch are normal. A merge to `main` does not start
+  the workflow; dispatch it with
+  `gh api -X POST repos/thomvandevin/homelab/actions/workflows/renovate.yaml/dispatches -f ref=main`.
+- The workspace has no JDK or Maven: for the Kotlin projects (closet, pokemon-bot,
+  pokemon-api, pokemon-ai, van-mierlo) the MR pipeline is the test. Their builds
+  use `-Werror`, so a Kotlin bump can fail on new warnings such as an unused
+  `runCatching` result.
+- closet: never have two `test:server` jobs running at once (they froze a
+  worker node twice). Merge its MRs one at a time and wait for `main` between.
+- scraper uses yarn 1 without a `yarn` binary: `npx --yes yarn@1 install --frozen-lockfile`.
+- `@thomvandevin/*` and `@pokemon/*` packages come from private GitLab
+  registries; `npm ci` needs an auth token for them in a temporary npmrc.
+- spotify-qr's `e2e` job fails with `runner_external_dependency_failure` now and
+  then; retry the pipeline once.
+
 Keep in your notes what you tried per item, so a pipeline you could not fix is
 not attempted again every run. End with one line per group: merged, fixed,
 proposed, stuck. If anything is stuck, start the outcome with "needs attention".

@@ -109,6 +109,7 @@ workspace:
         - Bash(kubectl describe:*)
         - Bash(kubectl logs:*)
         - Bash(npm ci)
+        - Bash(npx --yes yarn@1:*)
         - Bash(npm test:*)
         - Bash(npm run:*)
         - Bash(./gradlew:*)
