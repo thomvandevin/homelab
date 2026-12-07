@@ -26,8 +26,11 @@ merge once green; majors and packages that carry data are proposals.
 
 GitLab, in `thomvandevin-projects/renovate` `default.json`: automerge for the
 "all non-major dependencies" group and for lockfile maintenance. Renovate then
-merges an MR once its pipeline passes. Projects without an MR pipeline are not
-merged by Renovate; they fall to part 2.
+merges an MR once its pipeline passes. A project without an MR pipeline has
+nothing to wait for, so Renovate merges its MRs straight away (seen on
+2026-12-07 in scraper, rotom-ui, end-of-year, workspace and the cardmarket
+extension). The build on `main` is their only check until they get an MR
+pipeline.
 
 homelab, in `.github/renovate.json`: `ignoreTests: true` on the automerge rule.
 The only PR check is `placement`, and a version or digest bump cannot change a
