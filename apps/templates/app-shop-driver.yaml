@@ -18,7 +18,8 @@ data:
   openrouter-api-key: {{ .Values.shop_driver.openrouter_api_key | b64enc | quote }}
   gemini-api-key: {{ .Values.shop_driver.gemini_api_key | b64enc | quote }}
   ucp-signing-jwk: {{ .Values.shop_driver.ucp_signing_jwk | b64enc | quote }}
-  tailscale-login: {{ .Values.shop_driver.tailscale_login | b64enc | quote }}
+  tailscale-login: {{ required "shop_driver.tailscale_login" .Values.shop_driver.tailscale_login | b64enc | quote }}
+  internal-api-key: {{ required "shop_driver.internal_api_key" .Values.shop_driver.internal_api_key | b64enc | quote }}
 ---
 apiVersion: v1
 kind: Secret
@@ -196,6 +197,12 @@ spec:
                 secretKeyRef:
                   name: shop-driver-secret
                   key: ucp-signing-jwk
+            # Only the web app holds this key: a process on the pod's own node gets past the network policies.
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: internal-api-key
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -282,6 +289,11 @@ spec:
                 secretKeyRef:
                   name: shop-driver-secret
                   key: tailscale-login
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: internal-api-key
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -370,7 +382,7 @@ spec:
         - port: 53
           protocol: TCP
 ---
-# The web app trusts the Tailscale-User-Login header, so only the operator's proxies may reach it.
+# The web app trusts the Tailscale-User-Login header, so only this app's own Tailscale proxy may reach it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -386,6 +398,11 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: shop-driver
+              tailscale.com/parent-resource-ns: shop-driver
+              tailscale.com/parent-resource-type: ingress
       ports:
         - port: 3000
   egress:
