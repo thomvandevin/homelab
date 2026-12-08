@@ -1,0 +1,456 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop-driver
+  annotations:
+    glance/icon: mdi:cart-outline
+  labels:
+    name: shop-driver
+---
+# -- Secrets ------------------------------------------------------------------
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: shop-driver-secret
+  namespace: shop-driver
+data:
+  openrouter-api-key: {{ .Values.shop_driver.openrouter_api_key | b64enc | quote }}
+  gemini-api-key: {{ .Values.shop_driver.gemini_api_key | b64enc | quote }}
+  ucp-signing-jwk: {{ .Values.shop_driver.ucp_signing_jwk | b64enc | quote }}
+  tailscale-login: {{ .Values.shop_driver.tailscale_login | b64enc | quote }}
+---
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/dockerconfigjson
+metadata:
+  name: ghcr-pull-secret
+  namespace: shop-driver
+data:
+  .dockerconfigjson: {{ .Values.shop_driver.ghcr_dockerconfigjson | quote }}
+---
+# Learned recipes, and the mark that halts a shop after a quote reached a payment provider.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shop-driver-data
+  namespace: shop-driver
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+# The owner's buyer profile and the chat logs.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shop-driver-api-data
+  namespace: shop-driver
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+# -- Driver: Chrome walks the shops' checkouts ---------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-driver
+  namespace: shop-driver
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: shop-driver
+  template:
+    metadata:
+      labels:
+        app: shop-driver
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-driver
+          image: ghcr.io/thomvandevin/shop-driver:0.6.1
+          ports:
+            - containerPort: 7700
+          env:
+            - name: STAGEHAND_MODEL
+              value: google/gemini-3.5-flash-lite
+            - name: MODEL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: gemini-api-key
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+          readinessProbe:
+            tcpSocket:
+              port: 7700
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: shop-driver-data
+        - name: tmp
+          emptyDir: {}
+        # Chrome crashes pages in a container's default 64 MB of shared memory.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-driver
+  namespace: shop-driver
+spec:
+  selector:
+    app: shop-driver
+  ports:
+    - port: 7700
+      targetPort: 7700
+---
+# -- API: the agent, checkouts and the buyer profile ----------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-driver-api
+  namespace: shop-driver
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: shop-driver-api
+  template:
+    metadata:
+      labels:
+        app: shop-driver-api
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-driver-api
+          image: ghcr.io/thomvandevin/shop-driver-poc-api:IMAGE_SHA
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SHOPDRIVERAPI_SHOP_DRIVER_URL
+              value: http://shop-driver.shop-driver.svc.cluster.local:7700
+            # Any public shop, and no test shop: it only exists beside a local driver.
+            - name: SHOPDRIVERAPI_ALLOWED_MERCHANT_HOSTS
+              value: "*"
+            - name: SHOPDRIVERAPI_STATUS_CHECKS
+              value: 2s,5s,10s,30s,1m,2m,5m,10m,16m
+            - name: UCP_PROFILE_URL
+              value: https://ucp.thomvandev.in/ucp-profile.json
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: openrouter-api-key
+            - name: UCP_SIGNING_JWK
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: ucp-signing-jwk
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: shop-driver-api-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-driver-api
+  namespace: shop-driver
+spec:
+  selector:
+    app: shop-driver-api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# -- Web: the chat page ----------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-driver-web
+  namespace: shop-driver
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shop-driver-web
+  template:
+    metadata:
+      labels:
+        app: shop-driver-web
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-driver-web
+          image: ghcr.io/thomvandevin/shop-driver-poc-web:IMAGE_SHA
+          # Started directly, not through npm, which wants a writable cache.
+          command: ["node_modules/.bin/react-router-serve", "./build/server/index.js"]
+          ports:
+            - containerPort: 3000
+          env:
+            - name: API_URL
+              value: http://shop-driver-api.shop-driver.svc.cluster.local:8080
+            - name: HOME
+              value: /tmp
+            - name: ALLOWED_TAILSCALE_LOGIN
+              valueFrom:
+                secretKeyRef:
+                  name: shop-driver-secret
+                  key: tailscale-login
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-driver-web
+  namespace: shop-driver
+spec:
+  selector:
+    app: shop-driver-web
+  ports:
+    - port: 3000
+      targetPort: 3000
+---
+# -- Tailscale Ingress (internal only) ----------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-driver
+  namespace: shop-driver
+spec:
+  ingressClassName: tailscale
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: shop-driver-web
+                port:
+                  number: 3000
+  tls:
+    - hosts:
+        - shop-driver
+---
+# -- Network: nothing in or out unless allowed below ----------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: shop-driver
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns
+  namespace: shop-driver
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+---
+# The web app trusts the Tailscale-User-Login header, so only the operator's proxies may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+  namespace: shop-driver
+spec:
+  podSelector:
+    matchLabels:
+      app: shop-driver-web
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+      ports:
+        - port: 3000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: shop-driver-api
+      ports:
+        - port: 8080
+---
+# The agent and the driver open whatever a shop links to, so they reach the public internet and nothing in the house.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: shop-driver
+spec:
+  podSelector:
+    matchLabels:
+      app: shop-driver-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: shop-driver-web
+      ports:
+        - port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: shop-driver
+      ports:
+        - port: 7700
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8, 0.0.0.0/8, 224.0.0.0/4]
+      ports:
+        - port: 80
+        - port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: driver
+  namespace: shop-driver
+spec:
+  podSelector:
+    matchLabels:
+      app: shop-driver
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: shop-driver-api
+      ports:
+        - port: 7700
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8, 0.0.0.0/8, 224.0.0.0/4]
+      ports:
+        - port: 80
+        - port: 443
