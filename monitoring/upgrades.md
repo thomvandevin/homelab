@@ -50,8 +50,10 @@ below), never a merge:
 
 What the first pass through the backlog (2026-12-07) showed:
 
-- Renovate merges a GitLab MR with no pipeline by itself, so `nopipeline` only
-  shows up for a few hours. Still test it locally if you see one.
+- scraper, rotom-ui, end-of-year, workspace and the cardmarket extension got an MR
+  check job on 2026-12-08. Renovate merges
+  an MR with no pipeline by itself, so a `nopipeline` line means a new project
+  without a check job: test it locally and add one.
 - After a non-major MR merges, the same repo's lockfile MR conflicts. Renovate
   rebases it on its next run; start one with
   `glab api -X POST projects/thomvandevin-projects%2Frenovate/pipeline_schedules/<id>/play`
