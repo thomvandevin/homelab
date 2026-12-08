@@ -29,8 +29,7 @@ GitLab, in `thomvandevin-projects/renovate` `default.json`: automerge for the
 merges an MR once its pipeline passes. A project without an MR pipeline has
 nothing to wait for, so Renovate merges its MRs straight away (seen on
 2026-12-07 in scraper, rotom-ui, end-of-year, workspace and the cardmarket
-extension). The build on `main` is their only check until they get an MR
-pipeline.
+extension). Those five got an MR check job on 2026-12-08.
 
 homelab, in `.github/renovate.json`: `ignoreTests: true` on the automerge rule.
 The only PR check is `placement`, and a version or digest bump cannot change a
