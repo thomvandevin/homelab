@@ -392,6 +392,7 @@ spec:
                   case "$AGE_RECIPIENT" in age1*) ;; *) echo "no age recipient in values.yaml (werkplaats.backupAgeRecipient)"; exit 1 ;; esac
                   # The image has pg_dump 17; age and the S3 client come from Alpine at run time
                   apk add --no-cache age aws-cli >/dev/null
+                  echo "age $(age --version), $(pg_dump --version)"
                   key="werkplaats/werkplaats-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
                   # Only the encrypted dump is written, to a memory-backed volume
                   pg_dump -Fc -Z 6 -h postgresql.db-system.svc.cluster.local -U werkplaats werkplaats \
