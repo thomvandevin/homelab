@@ -157,6 +157,8 @@ homelabMcp:
 werkplaats:
   accessTeamDomain: thomvandevin.cloudflareaccess.com
   accessAud: c9aabf101b238a4ce698f167994193910e38c0f59c6547306791820c94be3034
+  # age public key for the nightly backup; the job refuses to run until this is a real age1... key
+  backupAgeRecipient: REPLACE-WITH-AGE-PUBLIC-KEY
 
 adguard:
   # MetalLB address AdGuard's DHCP hands out as the first DNS server

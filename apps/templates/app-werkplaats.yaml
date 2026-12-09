@@ -344,3 +344,129 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8, 0.0.0.0/8, 224.0.0.0/4]
       ports:
         - port: 443
+---
+# -- Backup --------------------------------------------------------------------
+# Nightly, half an hour before db-backup: the werkplaats database, encrypted with age to the recipient in
+# values.yaml before it leaves the pod, to the off-site R2 bucket under werkplaats/ (R2 deletes objects after
+# 14 days). The private key is not in the cluster or the repository.
+# Restore: aws s3 cp s3://homelab-backups/werkplaats/<file> . && age -d -i key.txt <file> | pg_restore -d <db> --no-owner
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: werkplaats-backup-r2
+  namespace: werkplaats
+data:
+  access-key: {{ .Values.db_backup.r2_access_key | b64enc | quote }}
+  secret-key: {{ .Values.db_backup.r2_secret_key | b64enc | quote }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: werkplaats-backup
+  namespace: werkplaats
+spec:
+  schedule: "30 2 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: werkplaats-backup
+        spec:
+          {{- include "placement.preferWorkers" . | nindent 10 }}
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  case "$AGE_RECIPIENT" in age1*) ;; *) echo "no age recipient in values.yaml (werkplaats.backupAgeRecipient)"; exit 1 ;; esac
+                  # The image has pg_dump 17; age and the S3 client come from Alpine at run time
+                  apk add --no-cache age aws-cli >/dev/null
+                  key="werkplaats/werkplaats-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+                  # Only the encrypted dump is written, to a memory-backed volume
+                  pg_dump -Fc -Z 6 -h postgresql.db-system.svc.cluster.local -U werkplaats werkplaats \
+                    | age -r "$AGE_RECIPIENT" > /scratch/werkplaats.dump.age
+                  size=$(stat -c %s /scratch/werkplaats.dump.age)
+                  [ "$size" -gt 0 ] || { echo "encrypted dump is empty"; exit 1; }
+                  aws --endpoint-url "$R2_ENDPOINT" s3 cp --only-show-errors /scratch/werkplaats.dump.age "s3://$R2_BUCKET/$key"
+                  stored=$(aws --endpoint-url "$R2_ENDPOINT" s3api head-object --bucket "$R2_BUCKET" --key "$key" --query ContentLength --output text)
+                  [ "$stored" = "$size" ] || { echo "uploaded $stored bytes, expected $size"; exit 1; }
+                  echo "uploaded $key ($size bytes)"
+              env:
+                - name: AGE_RECIPIENT
+                  value: {{ .Values.werkplaats.backupAgeRecipient | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: werkplaats-secret
+                      key: db-password
+                - name: R2_ENDPOINT
+                  value: {{ .Values.db_backup.r2_endpoint | quote }}
+                - name: R2_BUCKET
+                  value: {{ .Values.db_backup.r2_bucket | quote }}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: werkplaats-backup-r2
+                      key: access-key
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: werkplaats-backup-r2
+                      key: secret-key
+                - name: AWS_DEFAULT_REGION
+                  value: auto
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: scratch
+                  mountPath: /scratch
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+          volumes:
+            - name: scratch
+              emptyDir:
+                medium: Memory
+                sizeLimit: 256Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backup
+  namespace: werkplaats
+spec:
+  podSelector:
+    matchLabels:
+      app: werkplaats-backup
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: db-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+      ports:
+        - port: 5432
+    # R2 and the Alpine package mirror
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8, 0.0.0.0/8, 224.0.0.0/4]
+      ports:
+        - port: 443
