@@ -139,6 +139,9 @@ spec:
               service: http://homelab-mcp.homelab-mcp.svc.cluster.local:80
             - hostname: homelab-media-mcp.thomvandev.in
               service: http://192.168.178.20:8095
+            # Werkplaats; Cloudflare Access in front
+            - hostname: werkplaats.thomvandev.in
+              service: http://werkplaats-app-svc.werkplaats.svc.cluster.local:3000
   destination:
     namespace: cloudflare-tunnel
     server: https://kubernetes.default.svc
