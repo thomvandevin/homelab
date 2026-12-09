@@ -152,6 +152,12 @@ homelabMcp:
   # restart_deployment and argocd_sync, plus the RBAC they need
   write: true
 
+# Cloudflare Access application in front of werkplaats.thomvandev.in; the API
+# rejects any request whose Access JWT carries a different AUD
+werkplaats:
+  accessTeamDomain: thomvandevin.cloudflareaccess.com
+  accessAud: c9aabf101b238a4ce698f167994193910e38c0f59c6547306791820c94be3034
+
 adguard:
   # MetalLB address AdGuard's DHCP hands out as the first DNS server
   ip: 192.168.178.160
