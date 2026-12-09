@@ -1,0 +1,346 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    glance/icon: mdi:hand-saw
+  name: werkplaats
+---
+# -- RBAC for GitLab runner deploy step ----------------------------------------
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: werkplaats-deployer
+  namespace: werkplaats
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-runner-werkplaats-deploy
+  namespace: werkplaats
+subjects:
+  - kind: ServiceAccount
+    name: gitlab-ci-job
+    namespace: gitlab-runner
+roleRef:
+  kind: Role
+  name: werkplaats-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+# -- Secrets -------------------------------------------------------------------
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: db-secret
+  namespace: werkplaats
+data:
+  password: {{ .Values.db.password | b64enc | quote }}
+---
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: werkplaats-secret
+  namespace: werkplaats
+data:
+  db-password: {{ .Values.werkplaats.db_password | b64enc | quote }}
+---
+# Who may sign in, as WERKPLAATS_USERS_<n>_EMAIL and _NAME; the list lives in SOPS
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: werkplaats-users
+  namespace: werkplaats
+data:
+  {{- range $i, $user := .Values.werkplaats.users }}
+  WERKPLAATS_USERS_{{ $i }}_EMAIL: {{ $user.email | b64enc | quote }}
+  WERKPLAATS_USERS_{{ $i }}_NAME: {{ $user.name | b64enc | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/dockerconfigjson
+metadata:
+  name: gitlab-registry-secret
+  namespace: werkplaats
+data:
+  .dockerconfigjson: {{ .Values.gitlab.registry | quote }}
+---
+# -- API -----------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: werkplaats-api
+  namespace: werkplaats
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: werkplaats-api
+  template:
+    metadata:
+      labels:
+        app: werkplaats-api
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      imagePullSecrets:
+        - name: gitlab-registry-secret
+      initContainers:
+        - name: create-db
+          image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgresql.db-system.svc.cluster.local -p 5432; do sleep 2; done
+              export PGPASSWORD=$DB_PASSWORD
+              PG="psql -h postgresql.db-system.svc.cluster.local -U postgres"
+              $PG -tc "SELECT 1 FROM pg_database WHERE datname = 'werkplaats'" | grep -q 1 || $PG -c "CREATE DATABASE werkplaats"
+              # The app runs Flyway itself, so its role owns the database and nothing more
+              $PG -v ON_ERROR_STOP=1 <<'SQL'
+              \getenv pw APP_PASSWORD
+              SELECT 'CREATE ROLE werkplaats' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'werkplaats')\gexec
+              ALTER ROLE werkplaats WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'pw';
+              ALTER DATABASE werkplaats OWNER TO werkplaats;
+              SQL
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: password
+            - name: APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: werkplaats-secret
+                  key: db-password
+      containers:
+        - name: werkplaats-api
+          image: registry.gitlab.com/thomvandevin-projects/werkplaats/api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DATABASE_URL
+              value: jdbc:postgresql://postgresql.db-system.svc.cluster.local:5432/werkplaats
+            - name: DATABASE_USERNAME
+              value: werkplaats
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: werkplaats-secret
+                  key: db-password
+            - name: ACCESS_TEAM_DOMAIN
+              value: {{ .Values.werkplaats.accessTeamDomain | quote }}
+            - name: ACCESS_AUDIENCE
+              value: {{ .Values.werkplaats.accessAud | quote }}
+          envFrom:
+            - secretRef:
+                name: werkplaats-users
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          # Up to 150 s to start; readiness takes over the moment the app answers
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: werkplaats-api
+  namespace: werkplaats
+spec:
+  selector:
+    app: werkplaats-api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# -- App -----------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: werkplaats-app
+  namespace: werkplaats
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: werkplaats-app
+  template:
+    metadata:
+      labels:
+        app: werkplaats-app
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      imagePullSecrets:
+        - name: gitlab-registry-secret
+      containers:
+        - name: werkplaats-app
+          image: registry.gitlab.com/thomvandevin-projects/werkplaats/app:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          env:
+            - name: API_URL
+              value: http://werkplaats-api.werkplaats.svc.cluster.local:8080
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: werkplaats-app-svc
+  namespace: werkplaats
+spec:
+  selector:
+    app: werkplaats-app
+  ports:
+    - port: 3000
+      targetPort: 3000
+---
+# -- Network: nothing in or out unless allowed below ----------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: werkplaats
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns
+  namespace: werkplaats
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+---
+# The app trusts the Cloudflare Access header, so only the tunnel may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: app
+  namespace: werkplaats
+spec:
+  podSelector:
+    matchLabels:
+      app: werkplaats-app
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cloudflare-tunnel
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudflare-tunnel
+      ports:
+        - port: 3000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: werkplaats-api
+      ports:
+        - port: 8080
+---
+# The API reaches the shared PostgreSQL and, for the Access signing keys, the public internet over HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: werkplaats
+spec:
+  podSelector:
+    matchLabels:
+      app: werkplaats-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: werkplaats-app
+      ports:
+        - port: 8080
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: db-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+      ports:
+        - port: 5432
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8, 0.0.0.0/8, 224.0.0.0/4]
+      ports:
+        - port: 443
