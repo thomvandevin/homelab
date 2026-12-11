@@ -90,10 +90,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch", "delete"]
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create", "get"]
+    verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -118,7 +115,7 @@ spec:
   serviceName: workspace
   replicas: 1
   # Restarting interrupts running Claude sessions, so changes only apply when
-  # the workspace project's deploy job deletes the pod once sessions are idle
+  # the workspace-restart CronJob deletes the pod once sessions are idle
   updateStrategy:
     type: OnDelete
   selector:
@@ -206,6 +203,85 @@ spec:
         resources:
           requests:
             storage: 50Gi
+---
+# The workspace project's deploy job annotates the pod with restart-when-idle;
+# this restarts it once no session is busy. The annotation goes with the pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workspace-restart
+  namespace: workspace
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workspace-restart
+  namespace: workspace
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["workspace-0"]
+    verbs: ["get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: ["workspace-0"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workspace-restart
+  namespace: workspace
+subjects:
+  - kind: ServiceAccount
+    name: workspace-restart
+    namespace: workspace
+roleRef:
+  kind: Role
+  name: workspace-restart
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-restart
+  namespace: workspace
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          {{- include "placement.preferWorkers" . | nindent 10 }}
+          restartPolicy: Never
+          serviceAccountName: workspace-restart
+          containers:
+            - name: restart
+              image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  pod=$(kubectl get pod workspace-0 -o jsonpath='{.metadata.annotations.thomvandev\.in/restart-when-idle} {.status.containerStatuses[0].ready}')
+                  build=${pod% *}
+                  [ -n "$build" ] || { echo "no restart asked for"; exit 0; }
+                  # A pod that is not Ready has no sessions to protect
+                  if [ "${pod##* }" = true ] && ! kubectl exec workspace-0 -c workspace -- workspace-idle; then
+                    echo "restart for $build waits"; exit 0
+                  fi
+                  echo "restarting for $build"
+                  kubectl delete pod workspace-0 --wait=false
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
 ---
 # code-server has no auth of its own and the pod holds cluster-admin, so only
 # the Tailscale operator's proxies may reach ssh and code-server

@@ -145,8 +145,10 @@ spec:
             secretName: gitlab-runner-cache-secret
           config: |
             [[runners]]
-              # Maven 3.9+ reads MAVEN_ARGS on every invocation, so each project picks up the proxy without CI changes
-              environment = ["MAVEN_ARGS=--global-settings=/etc/maven-proxy/settings.xml"]
+              # Maven 3.9+ reads MAVEN_ARGS on every invocation, so each project picks up the proxy without CI changes.
+              # GODEBUG turns HTTP/2 off in Go programs (kaniko, docker): uploads to registry.gitlab.com run at
+              # about 0.5 MB/s over HTTP/2 and 4.5 MB/s over HTTP/1.1
+              environment = ["MAVEN_ARGS=--global-settings=/etc/maven-proxy/settings.xml", "GODEBUG=http2client=0"]
               [runners.kubernetes]
                 namespace = "gitlab-runner"
                 image = "ubuntu:22.04"
@@ -174,7 +176,8 @@ spec:
                 service_memory_request = "1536Mi"
                 service_memory_limit = "2Gi"
                 helper_cpu_request = "50m"
-                helper_cpu_limit = "200m"
+                # the helper packs and unpacks the job caches, which is CPU work
+                helper_cpu_limit = "2000m"
                 helper_memory_request = "128Mi"
                 # a job pod may wait for room rather than fail the job after three minutes
                 poll_timeout = 1800
