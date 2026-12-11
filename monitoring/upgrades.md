@@ -63,7 +63,7 @@ What the first pass through the backlog (2026-12-07) showed:
   the workflow; dispatch it with
   `gh api -X POST repos/thomvandevin/homelab/actions/workflows/renovate.yaml/dispatches -f ref=main`.
 - The workspace has no JDK or Maven: for the Kotlin projects (closet, pokemon-bot,
-  pokemon-api, pokemon-ai, van-mierlo) the MR pipeline is the test. Their builds
+  pokemon-api, pokemon-ai) the MR pipeline is the test. Their builds
   use `-Werror`, so a Kotlin bump can fail on new warnings such as an unused
   `runCatching` result.
 - closet: never have two `test:server` jobs running at once (they froze a
