@@ -36,6 +36,7 @@ workspace:
     homelab-mcp: git@gitlab.com:thomvandevin-projects/homelab-mcp.git
     mangarr: git@github.com:thomvandevin/mangarr.git
     shop-driver: git@github.com:thomvandevin/shop-driver.git
+    werkplaats: git@gitlab.com:thomvandevin-projects/werkplaats.git
   # Unattended Claude runs (cron in Europe/Amsterdam time); prompt is a file in
   # the repo, allow pre-approves commands on top of auto mode. Apply live.
   schedules:

@@ -187,7 +187,37 @@ spec:
             # boot. Conversations and settings stay on the home volume.
             - name: claude-bin
               mountPath: /home/dev/.local/share/claude
+        # Throwaway Postgres for tests (werkplaats), where its Docker Compose file
+        # puts it: localhost:55433. The name sorts after "workspace", because the
+        # dashboard reads the pod's first container status.
+        - name: workspace-postgres
+          image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+          args: ["-p", "55433", "-c", "listen_addresses=127.0.0.1", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+          env:
+            - name: POSTGRES_USER
+              value: werkplaats
+            - name: POSTGRES_PASSWORD
+              value: werkplaats
+            - name: PGPORT
+              value: "55433"
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
       volumes:
+        - name: postgres-data
+          emptyDir:
+            sizeLimit: 2Gi
         - name: config
           configMap:
             name: workspace-config
@@ -267,7 +297,7 @@ spec:
               args:
                 - |
                   set -eu
-                  pod=$(kubectl get pod workspace-0 -o jsonpath='{.metadata.annotations.thomvandev\.in/restart-when-idle} {.status.containerStatuses[0].ready}')
+                  pod=$(kubectl get pod workspace-0 -o jsonpath='{.metadata.annotations.thomvandev\.in/restart-when-idle} {.status.containerStatuses[?(@.name=="workspace")].ready}')
                   build=${pod% *}
                   [ -n "$build" ] || { echo "no restart asked for"; exit 0; }
                   # A pod that is not Ready has no sessions to protect
