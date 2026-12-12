@@ -87,7 +87,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: shop-driver
-          image: ghcr.io/thomvandevin/shop-driver:0.6.2
+          image: ghcr.io/thomvandevin/shop-driver:0.7.0
           ports:
             - containerPort: 7700
           env:
@@ -174,7 +174,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: shop-driver-api
-          image: ghcr.io/thomvandevin/shop-driver-poc-api:573b35c3bc59b0903c19eedf55891edc26f02c60
+          image: ghcr.io/thomvandevin/shop-driver-poc-api:c9b284816afd17d9dcac5f63b586cb22e8f19a8d
           ports:
             - containerPort: 8080
           env:
@@ -274,7 +274,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: shop-driver-web
-          image: ghcr.io/thomvandevin/shop-driver-poc-web:573b35c3bc59b0903c19eedf55891edc26f02c60
+          image: ghcr.io/thomvandevin/shop-driver-poc-web:c9b284816afd17d9dcac5f63b586cb22e8f19a8d
           # Started directly, not through npm, which wants a writable cache.
           command: ["node_modules/.bin/react-router-serve", "./build/server/index.js"]
           ports:
