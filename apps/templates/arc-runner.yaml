@@ -54,6 +54,9 @@ spec:
   template:
     spec:
       repository: thomvandevin/{{ . }}
+      # The pod network (flannel vxlan) carries 1450-byte packets; Docker's default
+      # 1500 drops the larger TLS packets of image pulls
+      dockerMTU: 1450
       resources:
         requests:
           cpu: 10m
