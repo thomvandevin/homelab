@@ -38,3 +38,33 @@ spec:
           cpu: 5m
           memory: 64Mi
       {{- include "placement.workersOnly" . | nindent 6 }}
+---
+# One runner per repository, so a build waits for its own runner instead of
+# competing with homelab's. The limits keep a Maven build or an image build
+# from starving the apps on the same worker.
+{{- range list "shop-driver" "shop-driver-poc" }}
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata:
+  name: {{ . }}-runner
+  namespace: default
+spec:
+  replicas: 1
+  template:
+    spec:
+      repository: thomvandevin/{{ . }}
+      resources:
+        requests:
+          cpu: 10m
+          memory: 256Mi
+        limits:
+          memory: 3Gi
+      dockerdContainerResources:
+        requests:
+          cpu: 5m
+          memory: 64Mi
+        limits:
+          memory: 3Gi
+      {{- include "placement.workersOnly" $ | nindent 6 }}
+{{- end }}
