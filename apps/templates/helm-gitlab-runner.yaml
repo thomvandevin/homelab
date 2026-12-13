@@ -133,9 +133,9 @@ spec:
           requests:
             cpu: 20m
             memory: 96Mi
-        # the job memory requests below fit about three jobs on the workers next
-        # to the apps; more jobs queue in GitLab instead of as Pending pods
-        concurrent: 3
+        # werkplaats runs its end-to-end tests as three jobs, so five lets a second
+        # pipeline start; jobs that don't fit the workers' memory wait as Pending pods
+        concurrent: 5
         rbac:
           create: true
         runners:
