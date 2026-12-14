@@ -8,11 +8,14 @@ spec:
   template:
     spec:
       repository: thomvandevin/homelab
-      # hourly Renovate runs peak near 2Gi
+      # Idle at about 100Mi; a Renovate run peaks near 2Gi for a few minutes, which
+      # the limit covers. Reserving the peak around the clock left CI jobs Pending
       resources:
         requests:
           cpu: 10m
-          memory: 2Gi
+          memory: 512Mi
+        limits:
+          memory: 3Gi
       dockerdContainerResources:
         requests:
           cpu: 5m
