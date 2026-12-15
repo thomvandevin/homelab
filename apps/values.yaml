@@ -123,12 +123,9 @@ workspace:
   # match the name in the marketplace's own manifest
   marketplaces:
     claude-plugins-official: anthropics/claude-plugins-official
-    claude-code-plugins: anthropics/claude-code
-    superpowers-dev: https://github.com/obra/superpowers.git
     ponytail: DietrichGebert/ponytail
   plugins:
     - superpowers@claude-plugins-official
-    - superpowers@superpowers-dev
     - ponytail@ponytail
     - atomic-agents@claude-plugins-official
     - claude-md-management@claude-plugins-official
@@ -137,7 +134,6 @@ workspace:
     - code-simplifier@claude-plugins-official
     - context7@claude-plugins-official
     - feature-dev@claude-plugins-official
-    - frontend-design@claude-code-plugins
     - frontend-design@claude-plugins-official
     - gitlab@claude-plugins-official
     - kotlin-lsp@claude-plugins-official
