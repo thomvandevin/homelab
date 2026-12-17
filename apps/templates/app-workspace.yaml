@@ -191,7 +191,7 @@ spec:
         # puts it: localhost:55433. The name sorts after "workspace", because the
         # dashboard reads the pod's first container status.
         - name: workspace-postgres
-          image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+          image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
           args: ["-p", "55433", "-c", "listen_addresses=127.0.0.1", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
           env:
             - name: POSTGRES_USER
