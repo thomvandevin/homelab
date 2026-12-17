@@ -5,7 +5,7 @@ Live homelab data in claude.ai (web, desktop, phone). Design and reasoning:
 
 | Connector URL | Server | Runs on | Tools |
 |---|---|---|---|
-| `https://homelab-mcp.thomvandev.in/mcp` | `homelab-mcp` (GitLab `thomvandevin-projects/homelab-mcp`) | cluster, `apps/templates/app-homelab-mcp.yaml` | `cluster_problems`, `inventory`, `cluster_facts`, `pod_status`, `pod_logs`; writes: `restart_deployment`, `argocd_sync` |
+| `https://homelab-mcp.thomvandev.in/mcp` | `homelab-mcp` (GitLab `thomvandevin-projects/homelab-mcp`) | cluster, `apps/templates/app-homelab-mcp.yaml` | `cluster_problems`, `inventory`, `cluster_facts`, `pod_status`, `pod_logs`, `proposals_list`; writes: `restart_deployment`, `argocd_sync`, `proposal_decide` |
 | `https://homelab-media-mcp.thomvandev.in/mcp` | `homelab-media-mcp` (homelab-media `docker/homelab-media-mcp`) | homelab-media, Docker Compose | `media_health`, `media_queue`, `media_calendar`, `library_search`, `plex_now_playing`; writes: `sonarr_search`, `radarr_search` |
 | `https://homeassistant.thomvandev.in/api/mcp` | Home Assistant's built-in `mcp_server` | cluster, Home Assistant | entities exposed to Assist |
 
@@ -30,7 +30,13 @@ account. Connectors added on the web show up in the phone and desktop apps.
 - **homelab-mcp** runs as a service account that can only `get`/`list` nodes,
   pods and `pods/log`. No Secrets, no exec. It uses the node's network
   (port 18080) because the mDNS scan behind `inventory` only sees LAN devices
-  from a node interface; no credentials are involved in that scan. **homelab-media-mcp** only holds the *arr,
+  from a node interface; no credentials are involved in that scan.
+  `proposals_list` and `proposal_decide` proxy the workspace proposals API
+  (Service `proposals.workspace`, pod port 8091), which is otherwise only on the
+  tailnet. Because of the node network, the workspace NetworkPolicy lets the
+  nodes' flannel.1 and cni0 addresses reach port 8091, and only that port.
+  `proposal_decide` reads the proposal first and only posts when it is still
+  pending, the version matches and the option is one of its labels. **homelab-media-mcp** only holds the *arr,
   SABnzbd and Plex keys it reads from the media host's `.env`.
 
 To cut access at once: Zero Trust > My Team > Users > Revoke sessions, or

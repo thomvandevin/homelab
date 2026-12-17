@@ -335,6 +335,19 @@ spec:
         - port: 8080
         # Proposals page: one tap carries out a scheduled run's proposal
         - port: 8091
+    # homelab-mcp proxies the proposals page for the Claude connector. It runs
+    # with hostNetwork, so its traffic reaches this pod from a node address:
+    # the sending node's flannel.1 address (10.42.N.0) across nodes, its cni0
+    # address (10.42.N.1) on the same node. Each /31 is exactly those two.
+    - from:
+        - ipBlock:
+            cidr: 10.42.0.0/31
+        - ipBlock:
+            cidr: 10.42.1.0/31
+        - ipBlock:
+            cidr: 10.42.2.0/31
+      ports:
+        - port: 8091
     # Read-only session status for the dashboard
     - from:
         - namespaceSelector:
