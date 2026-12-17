@@ -53,13 +53,14 @@ spec:
             frontend:
               themes: !include_dir_merge_named themes
 
-            # automations, scenes, scripts, template entities and dashboards come
+            # automations, scenes, scripts, template entities, rest commands and dashboards come
             # from the private home-assistant repo, published by its CI as the
             # ha-repo-* ConfigMaps
             automation: !include_dir_merge_list repo/automations
             script: !include_dir_merge_named repo/scripts
             scene: !include_dir_merge_list repo/scenes
             template: !include_dir_merge_list repo/templates
+            rest_command: !include_dir_merge_named repo/rest-commands
 
             lovelace:
               dashboards:
@@ -126,6 +127,10 @@ spec:
             configMap:
               name: ha-repo-templates
               optional: true
+          - name: ha-repo-rest-commands
+            configMap:
+              name: ha-repo-rest-commands
+              optional: true
           - name: ha-repo-dashboards
             configMap:
               name: ha-repo-dashboards
@@ -145,6 +150,9 @@ spec:
             readOnly: true
           - name: ha-repo-templates
             mountPath: /config/repo/templates
+            readOnly: true
+          - name: ha-repo-rest-commands
+            mountPath: /config/repo/rest-commands
             readOnly: true
           - name: ha-repo-dashboards
             mountPath: /config/repo/dashboards
@@ -167,7 +175,7 @@ rules:
     verbs: ["create"]
   - apiGroups: [""]
     resources: ["configmaps"]
-    resourceNames: ["ha-repo-automations", "ha-repo-scenes", "ha-repo-scripts", "ha-repo-templates", "ha-repo-dashboards"]
+    resourceNames: ["ha-repo-automations", "ha-repo-scenes", "ha-repo-scripts", "ha-repo-templates", "ha-repo-rest-commands", "ha-repo-dashboards"]
     verbs: ["get", "patch", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
