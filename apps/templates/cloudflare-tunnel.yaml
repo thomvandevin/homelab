@@ -40,7 +40,7 @@ spec:
         # The chart is unmaintained and its appVersion default is 2024.8.3
         image:
           # renovate: datasource=docker depName=cloudflare/cloudflared
-          tag: "2026.12.1@sha256:1c473ccbe9c7c894b862a61cb66e3812e250b0ca4adec6a48f3f97e96527e9eb"
+          tag: "2026.12.2@sha256:dc11db6ef602e6817b15649c3273ed7f468119fbe90d2879bcac2d2b5b52cf8a"
         resources:
           requests:
             cpu: 10m
