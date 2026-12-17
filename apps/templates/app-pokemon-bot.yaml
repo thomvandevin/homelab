@@ -71,7 +71,7 @@ spec:
       {{- include "placement.preferWorkers" . | nindent 6 }}
       containers:
         - name: rabbitmq
-          image: rabbitmq:4.4-management-alpine@sha256:9dc87cb5ab997e2227ada67a5696a1680ad61e4470d5df6f7b82f91f381d2bbd
+          image: rabbitmq:4.4-management-alpine@sha256:edcee80e7b2a6c010fcd8b243e3b70b92fa1f2785abcaac73d54cee3f2028d3b
           ports:
             - containerPort: 5672
             - containerPort: 15672
