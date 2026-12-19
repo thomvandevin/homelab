@@ -39,7 +39,8 @@ spec:
                   mkdir -p "/backup/$day"
                   echo "$day" > /backup/DAY
                   pg_dumpall --globals-only > "/backup/$day/roles.sql"
-                  for db in $(psql -At -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres') ORDER BY 1"); do
+                  # werkplaats is left out: it holds customer data and app-werkplaats.yaml backs it up encrypted
+                  for db in $(psql -At -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres', 'werkplaats') ORDER BY 1"); do
                     pg_dump -Fc -Z 6 "$db" > "/backup/$day/$db.dump"
                     echo "$db: $(du -h "/backup/$day/$db.dump" | cut -f1)"
                   done

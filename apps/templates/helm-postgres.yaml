@@ -29,6 +29,27 @@ spec:
     helm:
       valuesObject:
         primary:
+          # Only these namespaces reach Postgres; an app that gets a database is added here
+          networkPolicy:
+            allowExternal: false
+            extraIngress:
+              - ports:
+                  - port: 5432
+                from:
+                  - namespaceSelector:
+                      matchExpressions:
+                        - key: kubernetes.io/metadata.name
+                          operator: In
+                          values:
+                            - db-system
+                            - closet
+                            - limitless-tournament-decks
+                            - pokemon-ai
+                            - pokemon-api
+                            - pokemon-bot
+                            - scraper
+                            - slowpoke-bingo
+                            - werkplaats
           affinity:
             nodeAffinity:
               preferredDuringSchedulingIgnoredDuringExecution:

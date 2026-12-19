@@ -50,7 +50,7 @@ data:
   db-password: {{ .Values.werkplaats.db_password | b64enc | quote }}
   backup-db-password: {{ required "werkplaats.backup_db_password is missing from apps/secrets.yaml" .Values.werkplaats.backup_db_password | b64enc | quote }}
 ---
-# The first people, imported once as WERKPLAATS_USERS_<n>_EMAIL and _NAME, and the admin; both live in SOPS
+# The admin email lives in SOPS
 apiVersion: v1
 kind: Secret
 type: Opaque
@@ -58,10 +58,6 @@ metadata:
   name: werkplaats-users
   namespace: werkplaats
 data:
-  {{- range $i, $user := .Values.werkplaats.users }}
-  WERKPLAATS_USERS_{{ $i }}_EMAIL: {{ $user.email | b64enc | quote }}
-  WERKPLAATS_USERS_{{ $i }}_NAME: {{ $user.name | b64enc | quote }}
-  {{- end }}
   WERKPLAATS_ADMIN_EMAIL: {{ required "werkplaats.admin_email is missing from apps/secrets.yaml" .Values.werkplaats.admin_email | b64enc | quote }}
 ---
 apiVersion: v1
