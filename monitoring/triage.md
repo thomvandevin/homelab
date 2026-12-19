@@ -17,6 +17,10 @@ What the check reports, one line each:
   (`db-system` pg dumps and the R2 copy, closet's photo backup) only ever
   show up here.
 - `crashloop <ns>/<pod> <uid>`: a container restarted 3+ times and is backing off.
+- `stall <node> <time>`: the node was not Ready and came back at that time (UTC).
+  Its Longhorn volumes can be stuck read-only while their pods look healthy: check
+  `/proc/mounts` for `emergency_ro` in every pod with a PVC on that node, and
+  restart those workloads once their volume is `healthy`.
 - `node <name> notready`, `volume <ns>/<pvc> full` (85%+), `dns adguard down`.
 
 The weekly Home Assistant check is its own schedule in the home-assistant repo.
