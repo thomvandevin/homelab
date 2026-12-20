@@ -35,6 +35,8 @@ spec:
                 - |
                   set -eu
                   export PGHOST=postgresql.db-system.svc.cluster.local PGUSER=postgres
+                  # The Postgres network policy refuses a new pod until its IP has been synced into the policy
+                  until pg_isready -q; do sleep 2; done
                   day=$(date -u +%F)
                   mkdir -p "/backup/$day"
                   echo "$day" > /backup/DAY
