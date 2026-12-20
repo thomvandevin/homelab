@@ -23,7 +23,8 @@ account. Connectors added on the web show up in the phone and desktop apps.
   Access > Applications): Allow policy on the owner's email, one-time PIN
   login, managed OAuth with dynamic client registration for the claude.ai and
   claude.com callbacks and localhost (Claude Code). Access tokens live 15
-  minutes, the grant two weeks; policies are re-checked on every refresh.
+  minutes, the grant six months (`oauth_configuration.grant.session_duration`,
+  4380h); policies are re-checked on every refresh.
 - **The servers** reject any request without a valid Access JWT for their own
   app (`ACCESS_AUD`), so reaching the pod or the host port directly does not
   help.
