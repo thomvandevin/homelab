@@ -101,9 +101,14 @@ data:
       .items[] | . as $p | (.status.containerStatuses // [])[]
       | select(.state.waiting.reason == "CrashLoopBackOff" and .restartCount >= 3)
       | "crashloop \($p.metadata.namespace)/\($p.metadata.name) \($p.metadata.uid)"' | sort -u)
-    nodes=$(kubectl get nodes -o json | jq -r '
-      .items[] | select(([.status.conditions[] | select(.type == "Ready" and .status == "True")] | length) == 0)
-      | "node \(.metadata.name) notready"')
+    # A node that was not Ready stays listed until it has been Ready for 15 minutes, so one that keeps dropping out
+    # is one problem with one "ready again" message.
+    settled=$(date -u -d "@$((now - 900))" +%Y-%m-%dT%H:%M:%SZ)
+    nodes=$(kubectl get nodes -o json | jq -r --arg settled "$settled" --arg previous "$previous" '
+      .items[] | "node \(.metadata.name) notready" as $key | .status.conditions[] | select(.type == "Ready")
+      | select(.status != "True"
+          or (.lastTransitionTime > $settled and ($previous | split("\n") | index($key)) != null))
+      | $key')
     # A node that dropped out and came back between two runs: its volumes can stay read-only until their pods restart.
     stalls=$(kubectl get nodes -o json | jq -r --arg since "$day_ago" '
       .items[] | .metadata.name as $n | .status.conditions[]
@@ -141,6 +146,8 @@ data:
         node)
           notify "Node not ready: $name" "$name is not Ready; name resolution and apps on it may be down" 1 ;;
         stall)
+          # Once a day per node, and not on top of its "not ready" message.
+          printf '%s\n' "$previous" | grep -qE "^(stall|node) $name " && continue
           notify "Node dropped out: $name" "$name was not Ready until $rest; volumes on it may be read-only" 0 ;;
         volume)
           notify "Volume filling up: ${name#*/}" "$name is over 85% full" 0 ;;
@@ -155,7 +162,7 @@ data:
       [ -z "$kind" ] && continue
       printf '%s\n' "$current" | grep -qxF "$kind $name $rest" && continue
       case "$kind" in
-        node) notify "Node ready again: $name" "$name is Ready" 0 ;;
+        node) notify "Node ready again: $name" "$name has been Ready for 15 minutes; volumes on it may be read-only" 0 ;;
         volume) notify "Volume back under 85%: ${name#*/}" "$name has room again" 0 ;;
         dns) notify "AdGuard back" "AdGuard is answering again; filtering is back on" 0 ;;
       esac
