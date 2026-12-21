@@ -159,9 +159,12 @@
       # there is no swap, so the kubelet must evict before the kernel runs out;
       # setting one hard threshold zeroes the unset ones, so all are listed
       extraKubeletConfig = {
+        # The kubelet caps all pods together at what is left. The 16 GB workers need
+        # 2Gi outside the pods for k3s, containerd and the iSCSI sessions; with less,
+        # a heavy CI job stalls the whole node.
         systemReserved = {
           cpu = "500m";
-          memory = "1Gi";
+          memory = if meta.role == "agent" then "2Gi" else "1Gi";
         };
         evictionHard = {
           "memory.available" = "500Mi";
