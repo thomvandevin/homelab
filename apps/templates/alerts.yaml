@@ -1,7 +1,7 @@
 # Cluster alerts to Pushover, every 10 minutes, without the Prometheus stack: it lists failed Jobs, crash-looping
 # pods, nodes that are not Ready or dropped out in the last day, and volumes over 85% full (from each kubelet's stats
 # summary), and sends each one once. The last set of problems is kept in a ConfigMap so a problem that stays does not repeat and one that comes back
-# after being fixed alerts again. A node or volume that recovers gets a "resolved" message. Uses the same Pushover app
+# after being fixed alerts again. A node or volume that recovers gets a "resolved" message. Messages delete themselves from the phone after three days (ttl). Uses the same Pushover app
 # as the scraper and the workspace. AdGuard gets a DNS probe too: when it is down the FRITZ!Box silently falls back to
 # an unfiltered resolver, so nothing else would notice.
 apiVersion: v1
@@ -129,7 +129,7 @@ data:
 
     notify() {
       curl -sS -m 20 -o /dev/null -F "token=$PUSHOVER_TOKEN" -F "user=$PUSHOVER_USER" \
-        -F "title=$1" -F "message=$2" -F "priority=$3" https://api.pushover.net/1/messages.json
+        -F "title=$1" -F "message=$2" -F "priority=$3" -F "ttl=259200" https://api.pushover.net/1/messages.json
     }
 
     printf '%s\n' "$current" | while read -r kind name rest; do

@@ -417,9 +417,6 @@ metadata:
   namespace: workspace
 spec:
   type: ClusterIP
-  # Home Assistant runs with hostNetwork and the nodes' DNS, so it can't resolve
-  # Service names; its rest_commands (home-assistant repo) call this address
-  clusterIP: 10.43.236.45
   selector:
     app: workspace
   ports:
