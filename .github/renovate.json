@@ -37,7 +37,6 @@
     {
       "description": "PostgreSQL major upgrades need a manual data migration (pg_upgrade/dump-restore) - never propose them automatically",
       "matchPackageNames": [
-        "registry-1.docker.io/bitnamicharts/postgresql",
         "postgres",
         "pgvector/pgvector"
       ],
@@ -56,6 +55,16 @@
         "major"
       ],
       "automerge": false
+    },
+    {
+      "description": "The shared database: a digest bump would restart it for every image rebuild, so it follows the 17.x releases only",
+      "matchFileNames": [
+        "apps/templates/postgres.yaml"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "pinDigests": false
     },
     {
       "description": "UniFi only supports MongoDB up to 8.0 - never propose a major",

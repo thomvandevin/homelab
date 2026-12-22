@@ -1,0 +1,213 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: db-system
+  annotations:
+    glance/icon: di:postgresql
+    # Pruning this would delete every database
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: db-secret
+  namespace: db-system
+data:
+  password: {{ .Values.db.password | b64enc | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-config
+  namespace: db-system
+data:
+  # The data directory has no configuration of its own, so this is all of it
+  postgresql.conf: |
+    listen_addresses = '*'
+    hba_file = '/etc/postgresql/pg_hba.conf'
+    # The default 128MB let the meta archive's recent decks fall out of cache overnight; cold queries hit the 10s timeout.
+    shared_buffers = 512MB
+    effective_cache_size = 1GB
+  pg_hba.conf: |
+    local all all              scram-sha-256
+    host  all all 0.0.0.0/0    scram-sha-256
+    host  all all ::1/128      scram-sha-256
+---
+# The names, labels and volume layout are those of the Bitnami chart that created this database, so its volume carries
+# on under the official image: uid 1001 owns the files.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgresql
+  namespace: db-system
+spec:
+  serviceName: postgresql-hl
+  replicas: 1
+  selector:
+    matchLabels: &labels
+      app.kubernetes.io/component: primary
+      app.kubernetes.io/instance: postgresql
+      app.kubernetes.io/name: postgresql
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      automountServiceAccountToken: false
+      # Time for a clean shutdown, so the next start needs no crash recovery
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgresql
+          # Debian, like the image the data was created with: another C library sorts text differently, which
+          # corrupts indexes. No digest, so a rebuild of the same version doesn't restart every app's database.
+          image: postgres:17.12-bookworm
+          args: ["-c", "config_file=/etc/postgresql/postgresql.conf"]
+          ports:
+            - name: tcp-postgresql
+              containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /bitnami/postgresql/data
+            # For scripts that run psql in this pod
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/postgresql/password
+          startupProbe:
+            exec:
+              command: [pg_isready, -U, postgres, -h, 127.0.0.1]
+            periodSeconds: 2
+            # Five minutes, for crash recovery after a node failure
+            failureThreshold: 150
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, postgres, -h, 127.0.0.1]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [pg_isready, -U, postgres, -h, 127.0.0.1]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /bitnami/postgresql
+            - name: config
+              mountPath: /etc/postgresql
+              readOnly: true
+            - name: password
+              mountPath: /run/secrets/postgresql
+              readOnly: true
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: config
+          configMap:
+            name: postgresql-config
+        - name: password
+          secret:
+            secretName: db-secret
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: shm
+          emptyDir:
+            medium: Memory
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+  namespace: db-system
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: primary
+    app.kubernetes.io/instance: postgresql
+    app.kubernetes.io/name: postgresql
+  ports:
+    - name: tcp-postgresql
+      port: 5432
+      targetPort: tcp-postgresql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql-hl
+  namespace: db-system
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/component: primary
+    app.kubernetes.io/instance: postgresql
+    app.kubernetes.io/name: postgresql
+  ports:
+    - name: tcp-postgresql
+      port: 5432
+      targetPort: tcp-postgresql
+---
+# Only these namespaces reach Postgres; an app that gets a database is added here
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql
+  namespace: db-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: primary
+      app.kubernetes.io/instance: postgresql
+      app.kubernetes.io/name: postgresql
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - db-system
+                  - closet
+                  - limitless-tournament-decks
+                  - pokemon-ai
+                  - pokemon-api
+                  - pokemon-bot
+                  - scraper
+                  - slowpoke-bingo
+                  - werkplaats
+      ports:
+        - port: 5432
