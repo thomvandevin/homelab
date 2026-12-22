@@ -24,6 +24,7 @@ homelab-0 runs the control plane, the home apps and per-node system components o
 
 - Home apps (Home Assistant, Matter, UniFi, AdGuard) use `placement.homelab0`. Adding
   one is a deliberate decision; nothing else goes there.
+- The `offsite-backup-*` CronJobs (`offsite-backup.yaml`) also run there, because they mount the home apps' volumes.
 - Every other Deployment, StatefulSet and CronJob includes `placement.preferWorkers`
   (or `placement.workersOnly` for CI job pods). Chart Applications set the same
   affinity in their values.
@@ -33,6 +34,14 @@ homelab-0 runs the control plane, the home apps and per-node system components o
   descheduler (`helm-descheduler.yaml`, every 30 minutes).
 - Merging anything under `nixos/` makes `.github/workflows/rebuild-nixos.yaml` switch
   all three nodes one by one; check that every Longhorn volume is healthy first.
+
+## Databases: one login per app
+
+All apps share one Postgres (`db-system`). An app that needs a database gets a role and a
+database in the list in `apps/templates/app-databases.yaml` and a password under
+`db.app_passwords` in `apps/secrets.yaml`, and its namespace goes into the Postgres
+NetworkPolicy. Never give an app `db.password`: that is the superuser, which can read every
+database, werkplaats' customer data included.
 
 ## Adding or changing an app: update Glance
 
