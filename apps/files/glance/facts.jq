@@ -31,7 +31,7 @@ def icon_invert: . != null and (startswith("si:") or startswith("mdi:"));
 def fallback_icons: {"kube-system": "di:kubernetes", "default": "di:github"};
 
 def system_namespaces: ["kube-system", "longhorn-system", "metallb-system", "cert-manager",
-  "tailscale", "cloudflare-tunnel", "argocd", "glance", "nginx-system",
+  "tailscale", "cloudflare-tunnel", "argocd", "glance",
   "actions-runner-controller", "gitlab-runner", "gitlab-runner-swiss-rounds", "default", "echo"];
 
 ($nodes[0].items) as $nodeItems
