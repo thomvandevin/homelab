@@ -39,7 +39,7 @@ metadata:
   name: db-secret
   namespace: scraper
 data:
-  password: {{ .Values.db.password | b64enc | quote }}
+  password: {{ .Values.db.app_passwords.scraper | b64enc | quote }}
 ---
 apiVersion: v1
 kind: Secret
@@ -93,14 +93,14 @@ spec:
             - name: POSTGRES_DB
               value: scraper_db
             - name: POSTGRES_USER
-              value: postgres
+              value: scraper
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: db-secret
                   key: password
             - name: DATABASE_URL
-              value: postgresql://postgres:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/scraper_db
+              value: postgresql://scraper:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/scraper_db
             - name: PUSHOVER_USER
               valueFrom:
                 secretKeyRef:
