@@ -1,0 +1,74 @@
+{{- /*
+One login per app, owning only its own databases, so a leak in one app does not open the others: the superuser can
+read everything, werkplaats' customer data included, and its password stays in db-system. pokemon-ai, pokemon-api and
+werkplaats create their own logins in their init containers.
+
+The Job creates missing logins and databases, sets the passwords and hands over tables that belong to postgres. It is
+safe to run again. Its name carries a hash of its input, so it runs when the list or a password changes.
+*/}}
+{{- $apps := list
+  (dict "role" "closet" "databases" "closet")
+  (dict "role" "pokemon_bot" "databases" "pokemon_scraper pokemon_notifications pokemon_checkout pokemon_portal")
+  (dict "role" "scraper" "databases" "scraper_db")
+  (dict "role" "limitless" "databases" "limitless_tournaments_db")
+  (dict "role" "slowpoke" "databases" "slowpoke_bingo_db")
+}}
+{{- $passwords := .Values.db.app_passwords }}
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: app-databases
+  namespace: db-system
+data:
+  {{- range $apps }}
+  {{ .role }}: {{ required (printf "db.app_passwords.%s is missing from apps/secrets.yaml" .role) (get $passwords .role) | b64enc | quote }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: app-databases-{{ print ($apps | toJson) ($passwords | toJson) (.Files.Get "files/app-databases.sh") | sha256sum | trunc 8 }}
+  namespace: db-system
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      {{- include "placement.preferWorkers" . | nindent 6 }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: psql
+          image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+          command: ["sh", "-c"]
+          args:
+            - |
+              {{- .Files.Get "files/app-databases.sh" | nindent 14 }}
+              {{- range $apps }}
+              own {{ .role }} {{ .databases }}
+              {{- end }}
+          env:
+            - name: PGHOST
+              value: postgresql.db-system.svc.cluster.local
+            - name: PGUSER
+              value: postgres
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: password
+          volumeMounts:
+            - name: passwords
+              mountPath: /passwords
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: passwords
+          secret:
+            secretName: app-databases
