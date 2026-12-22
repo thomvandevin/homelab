@@ -39,7 +39,7 @@ metadata:
   name: db-secret
   namespace: limitless-tournament-decks
 data:
-  password: {{ .Values.db.password | b64enc | quote }}
+  password: {{ .Values.db.app_passwords.limitless | b64enc | quote }}
 ---
 apiVersion: v1
 kind: Secret
@@ -87,14 +87,14 @@ spec:
             - name: POSTGRES_DB
               value: limitless_tournaments_db
             - name: POSTGRES_USER
-              value: postgres
+              value: limitless
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: db-secret
                   key: password
             - name: DATABASE_URL
-              value: postgresql://postgres:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/limitless_tournaments_db
+              value: postgresql://limitless:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/limitless_tournaments_db
           readinessProbe:
             httpGet:
               path: /

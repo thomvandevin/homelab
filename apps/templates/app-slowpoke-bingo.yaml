@@ -42,7 +42,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 data:
-  password: {{ .Values.db.password | b64enc | quote }}
+  password: {{ .Values.db.app_passwords.slowpoke | b64enc | quote }}
 ---
 apiVersion: v1
 kind: Secret
@@ -65,51 +65,6 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 data:
   .dockerconfigjson: {{ .Values.gitlab.registry | quote }}
----
-# -- Create the database before the app starts ---------------------------------
-# hook: Sync (not PreSync) because the Namespace and db-secret above are
-# ordinary Sync-phase resources with no CreateNamespace option on the parent
-# Application; a PreSync hook would run before they exist. sync-wave orders
-# this Job after them and before the Deployment, whose startup runs migrations
-# and would otherwise fail against a database that doesn't exist yet.
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: slowpoke-bingo-db-init
-  namespace: slowpoke-bingo
-  annotations:
-    argocd.argoproj.io/hook: Sync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-    argocd.argoproj.io/sync-wave: "1"
-spec:
-  activeDeadlineSeconds: 300
-  template:
-    spec:
-      containers:
-        - name: db-init
-          image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
-          env:
-            - name: PGHOST
-              value: postgresql.db-system.svc.cluster.local
-            - name: PGUSER
-              value: postgres
-            - name: PGPASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: db-secret
-                  key: password
-          command:
-            - sh
-            - -c
-            - |
-              psql -tc "SELECT 1 FROM pg_database WHERE datname = 'slowpoke_bingo_db'" | grep -q 1 || psql -c "CREATE DATABASE slowpoke_bingo_db"
-          resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              memory: 128Mi
-      restartPolicy: OnFailure
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -149,7 +104,7 @@ spec:
                   name: db-secret
                   key: password
             - name: DATABASE_URL
-              value: postgresql://postgres:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/slowpoke_bingo_db
+              value: postgresql://slowpoke:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/slowpoke_bingo_db
             - name: POSTGRES_POOL_MAX
               value: "10"
             - name: NODE_ENV
@@ -226,7 +181,7 @@ spec:
                       name: db-secret
                       key: password
                 - name: DATABASE_URL
-                  value: postgresql://postgres:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/slowpoke_bingo_db
+                  value: postgresql://slowpoke:$(POSTGRES_PASSWORD)@postgresql.db-system.svc.cluster.local:5432/slowpoke_bingo_db
               resources:
                 requests:
                   cpu: 100m

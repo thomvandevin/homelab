@@ -40,7 +40,7 @@ metadata:
   name: db-secret
   namespace: closet
 data:
-  password: {{ .Values.db.password | b64enc | quote }}
+  password: {{ .Values.db.app_passwords.closet | b64enc | quote }}
 ---
 apiVersion: v1
 kind: Secret
@@ -231,7 +231,7 @@ spec:
             - name: SPRING_DATASOURCE_URL
               value: jdbc:postgresql://postgresql.db-system.svc.cluster.local:5432/closet
             - name: SPRING_DATASOURCE_USERNAME
-              value: postgres
+              value: closet
             - name: SPRING_DATASOURCE_PASSWORD
               valueFrom:
                 secretKeyRef:
