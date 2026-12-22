@@ -1,0 +1,131 @@
+{{- if and .Values.db_backup .Values.db_backup.r2_access_key }}
+{{- /*
+Nightly encrypted copies to Cloudflare R2 of what lives only on homelab-0 or on one Longhorn volume: Home Assistant's
+own backup, UniFi's autobackups, Matter's fabric (without it every Matter device has to be paired again) and the
+cluster itself (newest etcd snapshot plus the token it needs). The databases have their own jobs (db-backup.yaml,
+app-werkplaats.yaml). R2's lifecycle rule deletes objects after 14 days.
+
+Each job mounts its volume read-only next to the app, so it has to run on the app's node.
+
+Restore, on the Mac that has the age key:
+  aws --endpoint-url <r2_endpoint> s3 ls s3://<r2_bucket>/home-assistant/
+  aws --endpoint-url <r2_endpoint> s3 cp s3://<r2_bucket>/<key> .
+  age -d -i <key file> <file>.age > <file>
+- home-assistant: upload the .tar under Settings > System > Backups.
+- unifi: unpack, then restore the newest .unf in the UniFi setup wizard or under Settings > System > Backups.
+- matter-server: scale the Deployment to 0, unpack over the volume, scale back to 1.
+- cluster: put the token at /var/lib/rancher/k3s/server/token and run
+  k3s server --cluster-reset --cluster-reset-restore-path=<snapshot>
+*/}}
+{{- $sources := list
+  (dict "name" "home-assistant" "namespace" "home-assistant" "claim" "home-assistant-home-assistant-0" "file" "home-assistant.tar"
+    "newest" "find /src/backups -name 'Automatic_backup_*.tar' -mtime -2" "read" "cat \"$newest\"")
+  (dict "name" "unifi" "namespace" "unifi" "claim" "unifi-config" "file" "unifi.tar.gz"
+    "newest" "find /src/data/backup/autobackup -name '*.unf'" "read" "tar -cz -C /src/data/backup autobackup")
+  (dict "name" "matter-server" "namespace" "matter-server" "claim" "matter-server-data" "file" "matter-server.tar.gz"
+    "newest" "find /src -maxdepth 1 -name chip.json" "read" "tar -cz -C /src --exclude ./lost+found .")
+  (dict "name" "cluster" "namespace" "kube-system" "hostPath" "/var/lib/rancher/k3s/server" "file" "cluster.tar.gz"
+    "newest" "find /src/db/snapshots -name 'etcd-snapshot-*' -mtime -1" "read" "tar -czh -C /src token \"${newest#/src/}\"")
+}}
+{{- range $sources }}
+---
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: offsite-backup-r2
+  namespace: {{ .namespace }}
+data:
+  access-key: {{ $.Values.db_backup.r2_access_key | b64enc | quote }}
+  secret-key: {{ $.Values.db_backup.r2_secret_key | b64enc | quote }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: offsite-backup-{{ .name }}
+  namespace: {{ .namespace }}
+spec:
+  # Home Assistant writes its backup at 04:15
+  schedule: "0 5 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          {{- include "placement.homelab0" $ | nindent 10 }}
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: alpine:latest@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  case "$AGE_RECIPIENT" in age1*) ;; *) echo "no age recipient in values.yaml (werkplaats.backupAgeRecipient)"; exit 1 ;; esac
+                  # A missing or stale source must fail the job, not upload an old copy as if it were new
+                  newest=$({{ .newest }} -exec ls -t {} + | head -n 1)
+                  [ -n "$newest" ] || { echo "nothing recent to back up"; exit 1; }
+                  apk add --no-cache age aws-cli >/dev/null
+                  key="{{ .name }}/$(date -u +%Y%m%dT%H%M%SZ)-{{ .file }}.age"
+                  # Only the encrypted copy is written, to a memory-backed volume
+                  {{ .read }} | age -r "$AGE_RECIPIENT" > /scratch/backup.age
+                  size=$(stat -c %s /scratch/backup.age)
+                  aws --endpoint-url "$R2_ENDPOINT" s3 cp --only-show-errors /scratch/backup.age "s3://$R2_BUCKET/$key"
+                  stored=$(aws --endpoint-url "$R2_ENDPOINT" s3api head-object --bucket "$R2_BUCKET" --key "$key" --query ContentLength --output text)
+                  [ "$stored" = "$size" ] || { echo "uploaded $stored bytes, expected $size"; exit 1; }
+                  echo "uploaded $key ($size bytes) from ${newest#/src/}"
+              env:
+                - name: AGE_RECIPIENT
+                  value: {{ $.Values.werkplaats.backupAgeRecipient | quote }}
+                - name: R2_ENDPOINT
+                  value: {{ $.Values.db_backup.r2_endpoint | quote }}
+                - name: R2_BUCKET
+                  value: {{ $.Values.db_backup.r2_bucket | quote }}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: offsite-backup-r2
+                      key: access-key
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: offsite-backup-r2
+                      key: secret-key
+                - name: AWS_DEFAULT_REGION
+                  value: auto
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: source
+                  mountPath: /src
+                  readOnly: true
+                - name: scratch
+                  mountPath: /scratch
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  memory: 768Mi
+          volumes:
+            - name: source
+              {{- if .claim }}
+              persistentVolumeClaim:
+                claimName: {{ .claim }}
+              {{- else }}
+              hostPath:
+                path: {{ .hostPath }}
+                type: Directory
+              {{- end }}
+            - name: scratch
+              emptyDir:
+                medium: Memory
+                sizeLimit: 512Mi
+{{- end }}
+{{- end }}
