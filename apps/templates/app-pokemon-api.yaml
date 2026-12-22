@@ -123,7 +123,7 @@ spec:
               $PG -v ON_ERROR_STOP=1 -d limitless_tournaments_db <<'SQL' || echo "tournament database grants failed; the meta tools may be empty until the next start"
               GRANT USAGE ON SCHEMA public TO pokemon_api;
               GRANT SELECT ON ALL TABLES IN SCHEMA public TO pokemon_api;
-              ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO pokemon_api;
+              ALTER DEFAULT PRIVILEGES FOR ROLE limitless IN SCHEMA public GRANT SELECT ON TABLES TO pokemon_api;
               SQL
 {{- end }}
           env:
