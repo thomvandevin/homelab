@@ -286,14 +286,21 @@
     e2fsprogs
   ];
 
-  # The drive this machine replaced died without warning: SMART had been
-  # reporting "Wear_Leveling_Count 1/10 FAILING_NOW" and nothing was watching.
-  # Short test nightly at 02:00, long test Saturdays at 03:00.
+  # The SSD this cluster replaced died while SMART said FAILING_NOW and nobody saw it.
+  # smartd appends each warning to /var/log/smart-warnings; the alerts-watch CronJob
+  # (apps/templates/alerts.yaml) reads that file through the kubelet and sends it to
+  # Pushover. Short test nightly at 02:00, long test Saturdays at 03:00.
   services.smartd = {
     enable = true;
     autodetect = true;
-    notifications.wall.enable = true;
-    defaults.monitored = "-a -o on -S on -s (S/../.././02|L/../../6/03)";
+    notifications.wall.enable = false;
+    defaults.monitored =
+      let
+        warn = pkgs.writeShellScript "smartd-warning" ''
+          echo "$(${pkgs.coreutils}/bin/date -u +%FT%TZ) $SMARTD_DEVICE $SMARTD_FAILTYPE: $SMARTD_MESSAGE" >> /var/log/smart-warnings
+        '';
+      in
+      "-a -o on -S on -s (S/.././02|L/../../6/03) -m <nomailer> -M exec ${warn}";
   };
 
   # Some programs need SUID wrappers, can be configured further or are

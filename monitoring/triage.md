@@ -21,6 +21,8 @@ What the check reports, one line each:
   Its Longhorn volumes can be stuck read-only while their pods look healthy: check
   `/proc/mounts` for `emergency_ro` in every pod with a PVC on that node, and
   restart those workloads once their volume is `healthy`.
+- `disk <node> <time> <device> <type>: <message>`: smartd on that node reported its SSD. Read `smartctl -a` over SSH and
+  propose what to do; a drive that says FAILING needs replacing now.
 - `node <name> notready`, `volume <ns>/<pvc> full` (85%+), `dns adguard down`.
 
 The weekly Home Assistant check is its own schedule in the home-assistant repo.

@@ -1,6 +1,6 @@
 # Cluster alerts to Pushover, every 10 minutes, without the Prometheus stack: it lists failed Jobs, crash-looping
-# pods, nodes that are not Ready or dropped out in the last day, and volumes over 85% full (from each kubelet's stats
-# summary), and sends each one once. The last set of problems is kept in a ConfigMap so a problem that stays does not repeat and one that comes back
+# pods, nodes that are not Ready or dropped out in the last day, SSD warnings from smartd, and volumes over 85% full (from
+# each kubelet's stats summary), and sends each one once. The last set of problems is kept in a ConfigMap so a problem that stays does not repeat and one that comes back
 # after being fixed alerts again. A node or volume that recovers gets a "resolved" message. Messages delete themselves from the phone after three days (ttl). Uses the same Pushover app
 # as the scraper and the workspace. AdGuard gets a DNS probe too: when it is down the FRITZ!Box silently falls back to
 # an unfiltered resolver, so nothing else would notice.
@@ -120,12 +120,18 @@ data:
         | select(.usedBytes * 100 / .capacityBytes >= 85)
         | "volume \(.pvcRef.namespace)/\(.pvcRef.name) full"'
     done | sort -u)
+    # What smartd on each node wrote in the last week (nixos/configuration.nix); a node without warnings has no file.
+    week_ago=$(date -u -d "@$((now - 604800))" +%Y-%m-%dT%H:%M:%SZ)
+    disks=$(for n in $(kubectl get nodes -o jsonpath='{.items[*].metadata.name}'); do
+      kubectl get --raw "/api/v1/nodes/$n/proxy/logs/smart-warnings" 2>/dev/null \
+        | awk -v n="$n" -v since="$week_ago" '$1 > since { print "disk " n " " $0 }'
+    done | tail -n 20)
     # Three tries, so one slow answer does not page anyone.
     dns="dns adguard down"
     for _ in 1 2 3; do
       if nslookup -timeout=5 quad9.net {{ .Values.adguard.ip }} > /dev/null 2>&1; then dns=""; break; fi
     done
-    current=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$jobs" "$crashloops" "$nodes" "$stalls" "$volumes" "$dns" | sed '/^$/d')
+    current=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$jobs" "$crashloops" "$nodes" "$stalls" "$volumes" "$disks" "$dns" | sed '/^$/d')
 
     notify() {
       curl -sS -m 20 -o /dev/null -F "token=$PUSHOVER_TOKEN" -F "user=$PUSHOVER_USER" \
@@ -151,6 +157,8 @@ data:
           notify "Node dropped out: $name" "$name was not Ready until $rest; volumes on it may be read-only" 0 ;;
         volume)
           notify "Volume filling up: ${name#*/}" "$name is over 85% full" 0 ;;
+        disk)
+          notify "Disk warning: $name" "$rest" 1 ;;
         dns)
           notify "AdGuard down" "AdGuard is not answering; the house is on the FRITZ!Box fallback, unfiltered" 0 ;;
       esac
