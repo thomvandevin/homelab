@@ -44,7 +44,9 @@ below), never a merge:
   use up a whole run. Read the release notes, make the branch build and pass, and say in
   the proposal what changes for the owner and how to undo it.
 - Anything touching PostgreSQL, Longhorn, UniFi or MongoDB, whatever its size.
-- Anything under `nixos/`: merging it rebuilds all three nodes.
+- Anything under `nixos/`, the weekly `nix/flake-update` PR included: merging it rebuilds all three nodes. Say which
+  versions change (kernel, k3s: `nix eval` on a node over SSH) and whether a new kernel needs a reboot. After the owner
+  approves and the rollout is green, reboot with `scripts/reboot-node.sh`, one node at a time, the workspace's own node last.
 - A fix that needs more than the bump and its direct fallout, such as a rewrite
   or a design choice. Say what you found and stop there.
 

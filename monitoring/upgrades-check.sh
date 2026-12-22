@@ -1,6 +1,6 @@
 #!/bin/bash
-# Pre-check for the upgrades schedule: one line per open Renovate PR or MR that
-# needs a Claude run, nothing while Renovate has it in hand. run-schedule starts
+# Pre-check for the upgrades schedule: one line per open Renovate PR or MR, or weekly
+# node update (update-nixos.yaml), that needs a Claude run, nothing while Renovate has it in hand. run-schedule starts
 # Claude only when this output changes.
 set -o pipefail
 
@@ -19,7 +19,7 @@ classify() {
 
 github() {
   gh api 'repos/thomvandevin/homelab/pulls?state=open&per_page=100' --jq '
-    .[] | select(.head.ref | startswith("renovate/"))
+    .[] | select(.head.ref | startswith("renovate/") or . == "nix/flake-update")
     | {host: "github", ref: "thomvandevin/homelab#\(.number)", title, created: .created_at, pipeline: "none"}'
 }
 
