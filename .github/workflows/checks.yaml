@@ -1,0 +1,26 @@
+name: checks
+run-name: checks
+
+on:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "scripts/check-placement.sh"
+      - ".github/workflows/checks.yaml"
+
+jobs:
+  check:
+    name: Every workload states its node placement
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/check-placement.sh
+
+  # A template that doesn't render stops ArgoCD from syncing every app. The encrypted
+  # file has the same keys as the decrypted one, so no secret is needed here.
+  render:
+    name: The chart renders
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: helm template apps apps -f apps/secrets.yaml > /dev/null

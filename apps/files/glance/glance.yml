@@ -164,8 +164,6 @@ pages:
                     url: https://home-assistant.snowy-gorgon.ts.net
                   - title: UniFi
                     url: https://192.168.178.151:8443
-                  - title: Registry
-                    url: https://registry.snowy-gorgon.ts.net
                   - title: Media dashboard
                     url: http://homelab-media/
                   - title: Workspace (code-server)

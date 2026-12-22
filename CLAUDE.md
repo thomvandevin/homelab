@@ -28,7 +28,7 @@ homelab-0 runs the control plane, the home apps and per-node system components o
   (or `placement.workersOnly` for CI job pods). Chart Applications set the same
   affinity in their values.
 - Every ArgoCD Application carries `thomvandev.in/placement: home | workers | system`.
-- `scripts/check-placement.sh` enforces both on every PR (`.github/workflows/placement.yaml`).
+- `scripts/check-placement.sh` enforces both on every PR (`.github/workflows/checks.yaml`).
 - Pods that fell back to homelab-0 during a worker outage are moved back by the
   descheduler (`helm-descheduler.yaml`, every 30 minutes).
 - Merging anything under `nixos/` makes `.github/workflows/rebuild-nixos.yaml` switch

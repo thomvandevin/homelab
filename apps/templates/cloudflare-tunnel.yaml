@@ -56,7 +56,11 @@ spec:
             # Home Assistant
             - hostname: homeassistant.thomvandev.in
               service: http://home-assistant.home-assistant.svc.cluster.local:8080
-            # Scraper
+            # Scraper; anyone could start a scrape through /update and /update-all, which
+            # only the CronJobs need, in-cluster. Express ignores case, so the match does too.
+            - hostname: scraper.thomvandev.in
+              path: (?i)^/update(-all)?/?$
+              service: http_status:404
             - hostname: scraper.thomvandev.in
               service: http://scraper-svc.scraper.svc.cluster.local
             - hostname: cavempt.thomvandev.in
@@ -91,15 +95,15 @@ spec:
             # Decklist
             # /preload and /cleanup are unauthenticated admin routes: one
             # triggers a full scrape of Limitless, the other deletes cache
-            # rows. They were publicly reachable because this hostname
-            # routes every path.
+            # rows. React Router ignores case and also answers <route>.data,
+            # so the match covers both.
             #
             # The preload and cleanup CronJobs call the service directly
             # in-cluster, so they never traverse the tunnel and are
             # unaffected. Must precede the catch-all below -- cloudflared
             # is first-match.
             - hostname: decklists.thomvandev.in
-              path: ^/(preload|cleanup)/?$
+              path: (?i)^/(preload|cleanup)(\.data)?/?$
               service: http_status:404
             - hostname: decklists.thomvandev.in
               service: http://limitless-tournament-decks-svc.limitless-tournament-decks.svc.cluster.local:80
