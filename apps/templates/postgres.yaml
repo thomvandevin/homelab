@@ -54,6 +54,7 @@ spec:
       labels: *labels
     spec:
       {{- include "placement.preferWorkers" . | nindent 6 }}
+      serviceAccountName: default
       automountServiceAccountToken: false
       # Time for a clean shutdown, so the next start needs no crash recovery
       terminationGracePeriodSeconds: 60
