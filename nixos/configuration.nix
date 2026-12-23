@@ -38,6 +38,10 @@
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+  # /boot is 127 MB and a kernel with its initrd takes about 57, so it holds the running system and one to go back to.
+  # The builder clears what falls outside the limit before it writes, so a new kernel always finds room.
+  boot.loader.systemd-boot.configurationLimit = 2;
+  boot.initrd.compressorArgs = [ "-19" "-T0" ];
 
   # Matter devices are onboarded over BLE before they join Thread. Home Assistant
   # drives hci0 and relays it to the Matter server's /ble proxy endpoint.
@@ -226,7 +230,9 @@
   # iscsid takes effect on the next reboot.
   systemd.services.iscsid.restartIfChanged = false;
 
-  # Define a user account. Don't forget to set a password with 'passwd'.
+  # Nobody has a password: SSH takes keys only, sudo asks for none and the console logs in by itself. This repo is
+  # public, so a hash would not belong here either.
+  users.mutableUsers = false;
   users.users.homelab = {
     isNormalUser = true;
     description = "homelab";
@@ -238,8 +244,6 @@
       tree
       nano
     ];
-    # Created using mkpasswd
-    hashedPassword = "$y$j9T$m3gQb5oHdbq87LmiRnsIE/$v6d3ddYMfyEg.UDGIg0UtSZM.QBotTuDU/Sp8rbDsO6";
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL0dyepv7Mynvj4EqLWfM0DtAz20ZI8+AfU/qhHiAsXP thomvandevin@thomvandevin-macbook.local"
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBR653yMYwe9MQkwYTR0QUQu1cFAcgzxKIGqd6iIlz1o tvandevin@LMAC-N6CFJ7CWGC"
@@ -254,8 +258,6 @@
     packages = with pkgs; [
 
     ];
-    # Created using mkpasswd
-    hashedPassword = "$y$j9T$cg.sS1V5bCuCmwBxbv51V1$UY0HU0pZQ2UKA.FJtb3FK4Hk3OwSBPjwO8r0aqGKv/1";
     openssh.authorizedKeys.keys = [
       "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDUniQG2A2RLUqANeJl17uN5tHI0YVKFlDZWYB3TrIWh9OIQyFPiL1py2qP4J5Fzf1n/OpAr2T65ZCzqI6/N+dCcwfkkKMJzxe6AT7Ol7sigUUAFMm4u4Rc5BE9MqYU4lCM2oriYWUAyERbnbvUSG+Zxa1PHQGAo7MvMBPOFbePIIIwqxOK6fn+GgMxL8UrDGUfMuh0TMR4bmcnoruEC7lzmjg7oFyOl2XGHtqZHluOLp3fKel8g8go+0OaK6GuqbZewq11P0p/vxu/yOYt/oSPAqhMwahn+HhCncqlU1mj7Hq7X6y8iRCqFyDruUs4RpL+oNml1Wlpg9KAeS5/mCaVPXGz8X35UYEHoG2/c6tf9q+NTMrUnygQiNWBdjuBx9ljW4ii7xpF9t2oeTbcIdfihNGbJf6pJHDW7l/pOKvReBlkIYjo/7ClZvHrCXlKC/+3vkhPF5YfOwGHiZiAjlvGtZCQJlHW/nio6qDUQDoPLDsczqs7Q8ep0nAlWVuhM/B9syJ0ZCkUBsh+oL4dCAK2SGRH3li54ymA17Yd5z5ruowY/CtHmMVEzMwfeZHvqytFA35rniK5PD1M6Xu65lmVZQjpZLyaBA4khoJB2T9OW9mV9vqSwowgolMXN1yiEZk8QsQkQ9cLl7R9MT4EvSK2m5pME+Qps2t9aKwyGlgiuw== thomvandevin@thomvandevin-macbook.local"
     ];
@@ -319,6 +321,7 @@
     allowSFTP = false;
     settings = {
       PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
     };
   };
 
