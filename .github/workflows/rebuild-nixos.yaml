@@ -46,7 +46,7 @@ jobs:
           key: ${{ secrets.KEY }}
           script: |
             readlink /nix/var/nix/profiles/system > /tmp/nixos-before-switch
-            echo ${{ secrets.SU_PWD }} | sudo -S nixos-rebuild switch --flake "github:thomvandevin/homelab?dir=nixos&rev=${{github.sha}}#$(hostname)"
+            sudo nixos-rebuild switch --flake "github:thomvandevin/homelab?dir=nixos&rev=${{github.sha}}#$(hostname)"
 
       - name: Node is healthy
         uses: appleboy/ssh-action@v1.2.5
@@ -82,7 +82,7 @@ jobs:
           # creating one leaves the node on the generation it started from
           script: |
             if [ "$(readlink /nix/var/nix/profiles/system)" != "$(cat /tmp/nixos-before-switch 2>/dev/null)" ]; then
-              echo ${{ secrets.SU_PWD }} | sudo -S nixos-rebuild switch --rollback
+              sudo nixos-rebuild switch --rollback
             else
               echo "no new generation on $(hostname), nothing to roll back"
             fi
