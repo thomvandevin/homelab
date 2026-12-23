@@ -35,15 +35,6 @@ apiVersion: v1
 kind: Secret
 type: Opaque
 metadata:
-  name: db-secret
-  namespace: werkplaats
-data:
-  password: {{ .Values.db.password | b64enc | quote }}
----
-apiVersion: v1
-kind: Secret
-type: Opaque
-metadata:
   name: werkplaats-secret
   namespace: werkplaats
 data:
@@ -89,50 +80,10 @@ spec:
       imagePullSecrets:
         - name: gitlab-registry-secret
       initContainers:
-        - name: create-db
+        # The app needs its database at startup; app-databases.yaml creates it and its login
+        - name: wait-for-db
           image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
-          command:
-            - sh
-            - -c
-            - |
-              until pg_isready -h postgresql.db-system.svc.cluster.local -p 5432; do sleep 2; done
-              export PGPASSWORD=$DB_PASSWORD
-              PG="psql -h postgresql.db-system.svc.cluster.local -U postgres"
-              $PG -tc "SELECT 1 FROM pg_database WHERE datname = 'werkplaats'" | grep -q 1 || $PG -c "CREATE DATABASE werkplaats"
-              # The app runs Flyway itself, so its role owns the database and nothing more
-              $PG -v ON_ERROR_STOP=1 <<'SQL'
-              \getenv pw APP_PASSWORD
-              \getenv backup_pw BACKUP_PASSWORD
-              SELECT 'CREATE ROLE werkplaats' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'werkplaats')\gexec
-              ALTER ROLE werkplaats WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'pw';
-              ALTER DATABASE werkplaats OWNER TO werkplaats;
-              -- Row-level security keeps each workspace's rows from the app's role; the backup reads them all
-              SELECT 'CREATE ROLE werkplaats_backup' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'werkplaats_backup')\gexec
-              ALTER ROLE werkplaats_backup WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'backup_pw';
-              GRANT CONNECT ON DATABASE werkplaats TO werkplaats_backup;
-              \connect werkplaats
-              GRANT USAGE ON SCHEMA public TO werkplaats_backup;
-              GRANT SELECT ON ALL TABLES IN SCHEMA public TO werkplaats_backup;
-              GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO werkplaats_backup;
-              ALTER DEFAULT PRIVILEGES FOR ROLE werkplaats IN SCHEMA public GRANT SELECT ON TABLES TO werkplaats_backup;
-              ALTER DEFAULT PRIVILEGES FOR ROLE werkplaats IN SCHEMA public GRANT SELECT ON SEQUENCES TO werkplaats_backup;
-              SQL
-          env:
-            - name: DB_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: db-secret
-                  key: password
-            - name: APP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: werkplaats-secret
-                  key: db-password
-            - name: BACKUP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: werkplaats-secret
-                  key: backup-db-password
+          command: ["sh", "-c", "until pg_isready -h postgresql.db-system.svc.cluster.local; do sleep 2; done"]
       containers:
         - name: werkplaats-api
           image: registry.gitlab.com/thomvandevin-projects/werkplaats/api:latest

@@ -1,7 +1,6 @@
 {{- /*
 One login per app, owning only its own databases, so a leak in one app does not open the others: the superuser can
-read everything, werkplaats' customer data included, and its password stays in db-system. pokemon-ai, pokemon-api and
-werkplaats create their own logins in their init containers.
+read everything, werkplaats' customer data included, and its password stays in db-system.
 
 The Job creates missing logins and databases, sets the passwords and hands over tables that belong to postgres. It is
 safe to run again. Its name carries a hash of its input, so it runs when the list or a password changes.
@@ -12,8 +11,16 @@ safe to run again. Its name carries a hash of its input, so it runs when the lis
   (dict "role" "scraper" "databases" "scraper_db")
   (dict "role" "limitless" "databases" "limitless_tournaments_db")
   (dict "role" "slowpoke" "databases" "slowpoke_bingo_db")
+  (dict "role" "pokemon_ai" "databases" "pokemon_ai")
+  (dict "role" "pokemon_api" "databases" "pokemon_api")
+  (dict "role" "werkplaats" "databases" "werkplaats")
 }}
-{{- $passwords := .Values.db.app_passwords }}
+{{- $passwords := merge (dict
+  "pokemon_ai" .Values.pokemon_ai.db_password
+  "pokemon_api" .Values.pokemon_api.db_password
+  "werkplaats" .Values.werkplaats.db_password
+  "werkplaats_backup" .Values.werkplaats.backup_db_password
+) .Values.db.app_passwords }}
 apiVersion: v1
 kind: Secret
 type: Opaque
@@ -21,8 +28,8 @@ metadata:
   name: app-databases
   namespace: db-system
 data:
-  {{- range $apps }}
-  {{ .role }}: {{ required (printf "db.app_passwords.%s is missing from apps/secrets.yaml" .role) (get $passwords .role) | b64enc | quote }}
+  {{- range $role, $password := $passwords }}
+  {{ $role }}: {{ required (printf "the database password of %s is missing from apps/secrets.yaml" $role) $password | b64enc | quote }}
   {{- end }}
 ---
 apiVersion: batch/v1
@@ -48,6 +55,11 @@ spec:
               {{- range $apps }}
               own {{ .role }} {{ .databases }}
               {{- end }}
+              # The meta tools of pokemon-api read the tournament archive
+              reads pokemon_api limitless_tournaments_db limitless
+              # Row-level security keeps each workspace's rows from the app's role; the nightly backup reads them all
+              login werkplaats_backup BYPASSRLS
+              reads werkplaats_backup werkplaats werkplaats
           env:
             - name: PGHOST
               value: postgresql.db-system.svc.cluster.local
