@@ -124,9 +124,11 @@ workspace:
   marketplaces:
     claude-plugins-official: anthropics/claude-plugins-official
     ponytail: DietrichGebert/ponytail
+    thom: git@gitlab.com:thomvandevin-projects/factory.git
   plugins:
     - superpowers@claude-plugins-official
     - ponytail@ponytail
+    - factory@thom
     - atomic-agents@claude-plugins-official
     - claude-md-management@claude-plugins-official
     - cloudflare@claude-plugins-official
