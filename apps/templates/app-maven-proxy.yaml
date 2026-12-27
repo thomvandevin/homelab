@@ -127,7 +127,7 @@ spec:
       {{- include "placement.preferWorkers" . | nindent 6 }}
       containers:
         - name: reposilite
-          image: dzikoysk/reposilite:3.6.9@sha256:324bf49d9ef869230469a5302d0474dfd4f1cc8481802fdb2e88990a0e76f22a
+          image: dzikoysk/reposilite:3.6.10@sha256:4451d9c65f8ce5477bce0cabdc9484cf1409313fab5c44a25d214a90e41b80f0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
