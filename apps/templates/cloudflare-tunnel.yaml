@@ -132,7 +132,7 @@ spec:
             # Media apps, behind the Cloudflare Access app "media". SABnzbd skips its own login
             # for requests from the LAN, which the tunnel is, so cloudflared checks the Access
             # token too.
-            {{- range $app, $port := dict "sonarr" 8989 "lidarr" 8686 "prowlarr" 9696 "bookshelf" 8787 "sabnzbd" 8080 "transmission" 9091 }}
+            {{- range $app, $port := dict "sonarr" 8989 "radarr" 7878 "lidarr" 8686 "prowlarr" 9696 "bookshelf" 8787 "sabnzbd" 8080 "transmission" 9091 }}
             - hostname: {{ $app }}.thomvandev.in
               service: http://192.168.178.20:{{ $port }}
               originRequest:
