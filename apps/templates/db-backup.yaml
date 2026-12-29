@@ -80,7 +80,7 @@ spec:
             # Cloudflare R2 bucket, kept under its free 10 GB: R2's own lifecycle rule deletes objects after 14 days,
             # this job removes the 15-day-old folder and refuses to upload once the bucket holds 9 GB.
             - name: offsite
-              image: amazon/aws-cli:2.44.9@sha256:3bf049eeb7a834034d466c5b3ccd7e7bd77a59ccbb6b47d1ddae058296bd01f1
+              image: amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
               command: ["sh", "-c"]
               args:
                 - |
@@ -118,7 +118,7 @@ spec:
                   memory: 256Mi
 {{- end }}
             - name: upload
-              image: amazon/aws-cli:2.44.9@sha256:3bf049eeb7a834034d466c5b3ccd7e7bd77a59ccbb6b47d1ddae058296bd01f1
+              image: amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
               command: ["sh", "-c"]
               args:
                 - |
