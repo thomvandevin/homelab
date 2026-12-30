@@ -41,7 +41,7 @@ spec:
       containers:
         # The minio/mc image is not publicly pullable; the AWS CLI speaks S3 to RustFS just as well.
         - name: aws
-          image: amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          image: amazon/aws-cli:2.44.11@sha256:6162148aefc9176c2c8612bd0f6380fbf2ca50b8fe8d0c787a3ff63be155e83a
           command: ["sh", "-c"]
           args:
             - |
